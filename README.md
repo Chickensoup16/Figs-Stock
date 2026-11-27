@@ -4,20 +4,23 @@ Tests which of management's 4Q25 explanations for the FIGS reacceleration show u
 
 ## Status
 
-The code is written and tested offline. **No real data has been pulled yet.** The cloud session this was built in blocks `arctic-shift.photon-reddit.com`, `api.pullpush.io` and `www.reddit.com`, so the scrape has to be run from a machine or environment that can reach them. Nothing under `tests/` is real Reddit data.
+The code is written and tested offline. **No real data has been pulled yet.** Tested from a cloud container (Nov 27, 2026):
+- **Arctic Shift** works but rate-limits by query cost. From the shared cloud address it soon refused every request, so run the scrape from your own machine.
+- **PullPush** refuses automated clients ("does not provide free scraping resources for agents").
+- **Reddit's** unauthenticated JSON returns 403 to scripts.
+
+Arctic Shift is therefore the only source. Comment search times out on month-long windows, so comments are pulled week by week, and any window that still times out is split in half. Nothing under `tests/` is real Reddit data.
 
 ## Run
 
 ```bash
 pip install -r requirements.txt
 
-# 1. Confirm the FIGS brand subreddit (r/Figs is fig trees). Prints subscribers and description per candidate.
-python3 pull_figs_reddit.py --check-subs wearfigs FIGSscrubs figsscrubs
-#    Then add the confirmed name to BRAND_SUBS in pull_figs_reddit.py (or pass --brand-subs NAME).
+# 1. Brand subreddit: r/Figsscrubs (~10.6k members, "all things FIGS"), already in BRAND_SUBS.
 
 # 2. Pull. Expect a few hours for 30 subs x 14 terms x 2 kinds x 21 months at ~1 request/sec.
 python3 pull_figs_reddit.py --start 2025-03-01 --end 2026-11-28 --out data/figs_reddit.csv \
-    --competitors --volume --reddit
+    --competitors --competitor-posts-only --volume
 #    Quick first pass: add --no-comments, or drop --competitors.
 #    Re-running is safe and cheap: every response is cached in data/raw/. To refill recent months
 #    later (the archives backfill), add --refresh-after 2026-10-01.
@@ -32,6 +35,7 @@ python3 tests/test_pipeline.py
 
 ## What the scraper does (changes from the original script)
 
+- **Brand subreddit is r/Figsscrubs**, pulled in full (posts and comments, no keyword).
 - **Arctic Shift is the primary source** (`--source arctic|pullpush|both`). PullPush has been unreliable. Arctic Shift searches posts by keyword on title and selftext, and comments by full-text search on the body.
 - Requests are made **one calendar month at a time**, 100 results per page, walking forward on `created_utc`. When several items share the same second, the next page moves forward and duplicates are removed by id, so nothing is skipped or stuck in a loop.
 - **Every raw response is saved** as `data/raw/<source>/<xx>/<sha1>.json`, with the request URL stored inside. Re-runs read from this cache.

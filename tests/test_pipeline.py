@@ -45,6 +45,8 @@ CALLS = []
 
 
 class FakeResp(io.BytesIO):
+    headers = {}
+
     def __enter__(self):
         return self
 
@@ -60,6 +62,10 @@ def fake_urlopen(req, timeout=None):
         data = [{"date": f"2025-{m:02d}-01T00:00:00Z", "value": 5000 + 100 * m} for m in range(3, 13)]
         return FakeResp(json.dumps({"data": data}).encode())
     kind = "comment" if "/comments/" in url else "post"
+    if kind == "comment" and int(q["before"]) - int(q["after"]) > 5 * 86400 and random.random() < 0.3:
+        import urllib.error as _ue
+        # simulate a heavy-query 422
+        raise _ue.HTTPError(url, 422, "timeout", {"X-RateLimit-Reset": "0"}, io.BytesIO(b"{}"))
     term = q.get("body") or q.get("query") or ""
     pool = [d for d in CORPUS if int(q["after"]) < d["created_utc"] < int(q["before"])
             and (not term or term.strip('"') in d["body"])]
@@ -71,6 +77,8 @@ def fake_urlopen(req, timeout=None):
 def main():
     work = sys.argv[1] if len(sys.argv) > 1 else tempfile.mkdtemp()
     P.SLEEP = {k: 0 for k in P.SLEEP}
+    P.SLOW_SECS = -1
+    P.time.sleep = lambda s: None
     urllib.request.urlopen = fake_urlopen
     out = os.path.join(work, "figs.csv")
     argv = ["x", "--start", "2025-03-01", "--end", "2026-01-01", "--out", out, "--raw-dir",

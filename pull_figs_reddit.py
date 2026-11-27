@@ -52,6 +52,7 @@ SUBREDDITS = [
 ]
 # "figs" alone matches FIGS in these subs; the fruit is rare here (analysis flags fruit context).
 FIGS_QUERIES = ["figs", "wearfigs"]
+POST_ONLY_QUERIES = {"wearfigs"}       # a single token in comment full-text search; mostly appears in post links
 # Competitor terms, pulled with the same method so share of voice is not conditioned on FIGS threads.
 # Phrases are quoted for Arctic Shift's comment full-text search (websearch_to_tsquery syntax).
 COMPETITOR_QUERIES = [
@@ -60,8 +61,8 @@ COMPETITOR_QUERIES = [
 ]
 # Brand-specific subreddits: every post is about FIGS, so the whole window is pulled with no query.
 # Only add a name after `--check-subs` shows it is the scrubs brand (r/Figs is fig trees).
-BRAND_SUBS = []
-BRAND_SUB_CANDIDATES = ["wearfigs", "FIGSscrubs", "figsscrubs", "FigsScrubs", "WearFIGS", "Figs"]
+BRAND_SUBS = ["Figsscrubs"]          # confirmed Nov 2026: ~10.6k members, "all things FIGS"
+BRAND_SUB_CANDIDATES = ["Figsscrubs", "wearfigs", "Figs"]
 
 # Generic client name, no personal details (Reddit asks for a descriptive UA; keep it non-identifying).
 UA = "python:figs-scrubs-research:v2.0 (research script; low volume)"
@@ -72,6 +73,8 @@ SLEEP = {"arctic": 1.0, "pullpush": 1.2, "reddit": 2.0}   # seconds between live
 RAW_DIR = "data/raw"
 REFRESH_AFTER = None        # epoch seconds; cached responses for windows ending after this are re-fetched
 STATS = {"live": 0, "cached": 0, "failed": 0}
+SLOW_SECS = 4      # a 422 slower than this is a heavy query, not a rate limit
+FAILED = []        # requests that never succeeded, written to <out>_failed.txt
 
 
 def to_ts(s):
@@ -84,9 +87,22 @@ def month_of(ts):
 
 # ---------------------------------------------------------------- HTTP with a raw-JSON cache
 
-def get(source, url, params, window_end=None, tries=5):
+TIMEOUT = {"_timeout": True}      # returned when a query keeps timing out; caller splits the window
+
+
+def _wait_from(headers, default):
+    try:
+        return int(headers.get("X-RateLimit-Reset") or headers.get("Retry-After") or default)
+    except (TypeError, ValueError):
+        return default
+
+
+def get(source, url, params, window_end=None, tries=6):
     """GET url?params, returning parsed JSON. Each response is cached on disk; cache hits skip
-    the network. A cached response is re-fetched only if its window ends after REFRESH_AFTER."""
+    the network. A cached response is re-fetched only if its window ends after REFRESH_AFTER.
+    Arctic Shift answers HTTP 422 {"error": "Timeout. Maybe slow down a bit"} both when rate-limited
+    (fast reply) and when a query is too heavy (slow reply). We wait X-RateLimit-Reset either way;
+    after repeated slow time-outs we return TIMEOUT so the caller can split the date window."""
     full = url + "?" + urllib.parse.urlencode(params)
     key = hashlib.sha1(full.encode()).hexdigest()
     path = os.path.join(RAW_DIR, source, key[:2], key + ".json")
@@ -94,18 +110,21 @@ def get(source, url, params, window_end=None, tries=5):
     if os.path.exists(path) and not stale:
         with open(path, encoding="utf-8") as f:
             STATS["cached"] += 1
-            return json.load(f)["response"]
+            js = json.load(f)["response"]
+            return TIMEOUT if isinstance(js, dict) and js.get("_timeout") else js
 
+    slow_timeouts = 0
     for i in range(tries):
+        t0 = time.time()
         try:
             req = urllib.request.Request(full, headers={"User-Agent": UA, "Accept": "application/json"})
-            with urllib.request.urlopen(req, timeout=60) as resp:
+            with urllib.request.urlopen(req, timeout=120) as resp:
                 js = json.loads(resp.read().decode("utf-8"))
+                hdr = resp.headers
             time.sleep(SLEEP[source])
             if isinstance(js, dict) and js.get("error"):
-                # Arctic Shift returns {"error": "Query timed out"} etc.; retry, it often warms up
-                print(f"  {source} error '{js['error']}' (try {i + 1}) {full[:140]}", file=sys.stderr)
-                time.sleep(5 * (i + 1))
+                print(f"  {source} error '{js['error']}' (try {i + 1})", file=sys.stderr)
+                time.sleep(_wait_from(hdr, 10 * (i + 1)) + 1)
                 continue
             os.makedirs(os.path.dirname(path), exist_ok=True)
             with open(path, "w", encoding="utf-8") as f:
@@ -113,20 +132,30 @@ def get(source, url, params, window_end=None, tries=5):
             STATS["live"] += 1
             return js
         except urllib.error.HTTPError as e:
-            if e.code == 429:
-                wait = int(e.headers.get("X-RateLimit-Reset") or e.headers.get("Retry-After") or 30 * (i + 1))
-                print(f"  429 from {source}; waiting {wait}s", file=sys.stderr)
+            if e.code in (422, 429):
+                slow = time.time() - t0 > SLOW_SECS
+                slow_timeouts += slow
+                wait = _wait_from(e.headers, 15 * (i + 1))
+                print(f"  {e.code} from {source} ({'slow query' if slow else 'rate limit'}); waiting {wait}s",
+                      file=sys.stderr)
                 time.sleep(min(wait, 300) + 1)
+                if slow_timeouts >= 2:
+                    STATS["timeouts"] = STATS.get("timeouts", 0) + 1
+                    os.makedirs(os.path.dirname(path), exist_ok=True)   # remember: go straight to a split
+                    with open(path, "w", encoding="utf-8") as f:
+                        json.dump({"url": full, "fetched_at": int(time.time()), "response": TIMEOUT}, f)
+                    return TIMEOUT
                 continue
-            if e.code in (500, 502, 503, 504, 522, 524):
-                time.sleep(5 * (i + 1))
+            if e.code in (500, 502, 503, 504, 520, 522, 524):
+                time.sleep(10 * (i + 1))
                 continue
             print(f"  HTTP {e.code} for {full[:140]}", file=sys.stderr)
             break
         except (urllib.error.URLError, TimeoutError, json.JSONDecodeError, OSError) as e:
             print(f"  retry after error: {e}", file=sys.stderr)
-            time.sleep(5 * (i + 1))
+            time.sleep(10 * (i + 1))
     STATS["failed"] += 1
+    FAILED.append(full)
     return None
 
 
@@ -144,34 +173,61 @@ def month_windows(start, end):
     return out
 
 
+def week_windows(start, end):
+    """Calendar months cut into ~weekly pieces (1-8, 8-15, 15-22, 22-end). Comment full-text search
+    on Arctic Shift times out on month-long windows for big subreddits; a week usually works."""
+    out = []
+    for m0, m1 in month_windows(start, end):
+        d0 = dt.datetime.fromtimestamp(m0, dt.timezone.utc)
+        cuts = [m0] + [int(d0.replace(day=d).timestamp()) for d in (8, 15, 22)
+                       if m0 < int(d0.replace(day=d).timestamp()) < m1] + [m1]
+        out += list(zip(cuts, cuts[1:]))
+    return out
+
+
 def search(source, kind, sub, q, start, end):
     """All items of `kind` ('post'|'comment') in r/sub matching q (None = everything) in [start, end).
-    Walks forward in time, 100 per page, inside each calendar month."""
+    Walks forward in time, 100 per page. Posts go month by month, comments week by week; a window
+    that keeps timing out is split in half (down to 3 hours)."""
+    windows = month_windows(start, end) if kind == "post" else week_windows(start, end)
     rows = []
-    for w0, w1 in month_windows(start, end):
-        after = w0 - 1                                     # 'after' is exclusive on both archives
-        while True:
-            if source == "arctic":
-                url = f"{ARCTIC}/api/{'posts' if kind == 'post' else 'comments'}/search"
-                p = {"subreddit": sub, "after": after, "before": w1, "limit": 100, "sort": "asc"}
-                if q:
-                    p["query" if kind == "post" else "body"] = q
-            else:
-                url = PULLPUSH.format(kind="submission" if kind == "post" else "comment")
-                p = {"subreddit": sub, "after": after, "before": w1, "size": 100,
-                     "sort": "asc", "sort_type": "created_utc"}
-                if q:
-                    p["q"] = q.strip('"')
-            js = get(source, url, p, window_end=w1)
-            data = (js or {}).get("data") or []
-            rows += [norm(kind, d, source, q or "") for d in data]
-            if len(data) < 100:
-                break
-            last = int(float(data[-1]["created_utc"]))
-            after = last if last > after else after + 1    # dedupe on id handles same-second ties
-            if after >= w1:
-                break
+    for w0, w1 in windows:
+        rows += search_window(source, kind, sub, q, w0, w1)
     return rows
+
+
+def search_window(source, kind, sub, q, w0, w1):
+    rows, after = [], w0 - 1                               # 'after' is exclusive
+    while True:
+        if source == "arctic":
+            url = f"{ARCTIC}/api/{'posts' if kind == 'post' else 'comments'}/search"
+            p = {"subreddit": sub, "after": after, "before": w1, "limit": 100, "sort": "asc"}
+            if q:
+                p["query" if kind == "post" else "body"] = q
+        else:
+            url = PULLPUSH.format(kind="submission" if kind == "post" else "comment")
+            p = {"subreddit": sub, "after": after, "before": w1, "size": 100,
+                 "sort": "asc", "sort_type": "created_utc"}
+            if q:
+                p["q"] = q.strip('"')
+        js = get(source, url, p, window_end=w1)
+        if js is TIMEOUT:
+            if w1 - (after + 1) <= 3 * 3600:
+                print(f"  giving up on r/{sub} {kind} q={q} {month_of(after + 1)} (3h window still times out)",
+                      file=sys.stderr)
+                FAILED.append(f"{sub}|{kind}|{q}|{after + 1}|{w1}")
+                return rows
+            mid = (after + 1 + w1) // 2
+            return rows + search_window(source, kind, sub, q, after + 1, mid) + \
+                search_window(source, kind, sub, q, mid, w1)
+        data = (js or {}).get("data") or []
+        rows += [norm(kind, d, source, q or "") for d in data]
+        if len(data) < 100:
+            return rows
+        last = int(float(data[-1]["created_utc"]))
+        after = last if last > after else after + 1        # dedupe on id handles same-second ties
+        if after >= w1:
+            return rows
 
 
 def reddit_search(sub, q):
@@ -288,6 +344,7 @@ def main():
     ap.add_argument("--reddit", action="store_true", help="also Reddit search.json (recent posts only)")
     ap.add_argument("--no-comments", action="store_true", help="skip comment search (faster)")
     ap.add_argument("--competitors", action="store_true", help="also pull competitor terms (share of voice)")
+    ap.add_argument("--competitor-posts-only", action="store_true", help="competitor terms: posts only (much faster)")
     ap.add_argument("--volume", action="store_true", help="pull each subreddit's monthly total volume")
     ap.add_argument("--brand-subs", nargs="*", default=None, help="override BRAND_SUBS")
     ap.add_argument("--subs", nargs="*", default=None, help="override SUBREDDITS (e.g. for a test run)")
@@ -332,7 +389,8 @@ def main():
         for src in sources:
             for q in queries:
                 n_p = add(search(src, "post", sub, q, start, end))
-                n_c = 0 if a.no_comments else add(search(src, "comment", sub, q, start, end))
+                skip_c = a.no_comments or q in POST_ONLY_QUERIES or (q in COMPETITOR_QUERIES and a.competitor_posts_only)
+                n_c = 0 if skip_c else add(search(src, "comment", sub, q, start, end))
                 print(f"r/{sub:22s} {src:8s} q={q:20s} posts +{n_p:4d}  comments +{n_c:5d}", flush=True)
         if a.reddit:
             print(f"r/{sub:22s} reddit   search               posts +{add(reddit_search(sub, 'figs')):4d}")
@@ -382,6 +440,8 @@ def main():
     for m in sorted(by):
         print(f"{m}  {by[m][0]:5d}  {by[m][1]:8d}")
     print(f"\nwrote {len(rows)} rows to {a.out}  (requests: {STATS})")
+    with open(base + "_failed.txt", "w") as f:
+        f.write("\n".join(FAILED) + ("\n" if FAILED else ""))
     if STATS["failed"]:
         print(f"WARNING: {STATS['failed']} requests failed; re-run to retry (cached ones are skipped)",
               file=sys.stderr)
