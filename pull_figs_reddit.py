@@ -139,7 +139,7 @@ def get(source, url, params, window_end=None, tries=6):
                 print(f"  {e.code} from {source} ({'slow query' if slow else 'rate limit'}); waiting {wait}s",
                       file=sys.stderr)
                 time.sleep(min(wait, 300) + 1)
-                if slow_timeouts >= 2:
+                if slow_timeouts >= 1:
                     STATS["timeouts"] = STATS.get("timeouts", 0) + 1
                     os.makedirs(os.path.dirname(path), exist_ok=True)   # remember: go straight to a split
                     with open(path, "w", encoding="utf-8") as f:
@@ -221,9 +221,15 @@ def search_window(source, kind, sub, q, w0, w1):
                       file=sys.stderr)
                 FAILED.append(f"{sub}|{kind}|{q}|{after + 1}|{w1}")
                 return rows
-            mid = (after + 1 + w1) // 2
-            return rows + search_window(source, kind, sub, q, after + 1, mid) + \
-                search_window(source, kind, sub, q, mid, w1)
+            lo = after + 1
+            if w1 - lo > 8 * 86400:                        # big window: go straight to ~weekly pieces
+                n = -(-(w1 - lo) // (7 * 86400))
+                cuts = [lo + i * (w1 - lo) // n for i in range(n)] + [w1]
+            else:                                          # a week or less: halve
+                cuts = [lo, (lo + w1) // 2, w1]
+            for c0, c1 in zip(cuts, cuts[1:]):
+                rows += search_window(source, kind, sub, q, c0, c1)
+            return rows
         data = (js or {}).get("data") or []
         rows += [norm(kind, d, source, q or "") for d in data]
         if len(data) < 100:
