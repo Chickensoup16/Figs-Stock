@@ -68,7 +68,7 @@ BRAND_SUB_CANDIDATES = ["Figsscrubs", "wearfigs", "Figs"]
 UA = "python:figs-scrubs-research:v2.0 (research script; low volume)"
 ARCTIC = "https://arctic-shift.photon-reddit.com"
 PULLPUSH = "https://api.pullpush.io/reddit/search/{kind}/"
-SLEEP = {"arctic": 1.0, "pullpush": 1.2, "reddit": 2.0}   # seconds between live calls; be polite
+SLEEP = {"arctic": 2.5, "pullpush": 1.2, "reddit": 2.0}   # seconds between live calls; be polite
 
 RAW_DIR = "data/raw"
 REFRESH_AFTER = None        # epoch seconds; cached responses for windows ending after this are re-fetched
@@ -385,6 +385,14 @@ def main():
             n += 1
         return n
 
+    for sub in brand_subs:
+        for src in sources:
+            n_p = add(search(src, "post", sub, None, start, end))
+            n_c = 0 if a.no_comments else add(search(src, "comment", sub, None, start, end))
+            print(f"r/{sub:22s} {src:8s} full history          posts +{n_p:4d}  comments +{n_c:5d}")
+        if a.reddit:
+            print(f"r/{sub:22s} reddit   /new                 posts +{add(reddit_new(sub)):4d}")
+
     for sub in subs:
         for src in sources:
             for q in queries:
@@ -394,14 +402,6 @@ def main():
                 print(f"r/{sub:22s} {src:8s} q={q:20s} posts +{n_p:4d}  comments +{n_c:5d}", flush=True)
         if a.reddit:
             print(f"r/{sub:22s} reddit   search               posts +{add(reddit_search(sub, 'figs')):4d}")
-
-    for sub in brand_subs:
-        for src in sources:
-            n_p = add(search(src, "post", sub, None, start, end))
-            n_c = 0 if a.no_comments else add(search(src, "comment", sub, None, start, end))
-            print(f"r/{sub:22s} {src:8s} full history          posts +{n_p:4d}  comments +{n_c:5d}")
-        if a.reddit:
-            print(f"r/{sub:22s} reddit   /new                 posts +{add(reddit_new(sub)):4d}")
 
     rows.sort(key=lambda r: r["created_utc"])
     cols = list(norm("post", {}, "", "").keys())
