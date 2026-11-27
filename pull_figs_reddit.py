@@ -356,6 +356,8 @@ def main():
     ap.add_argument("--reddit", action="store_true", help="also Reddit search.json (recent posts only)")
     ap.add_argument("--no-comments", action="store_true", help="skip comment search (faster)")
     ap.add_argument("--competitors", action="store_true", help="also pull competitor terms (share of voice)")
+    ap.add_argument("--competitor-top-subs", type=int, default=8, help="competitor posts only in the N subs with most FIGS posts")
+    ap.add_argument("--skip-post-only", action="store_true", help="skip 'wearfigs' (rarely adds anything)")
     ap.add_argument("--competitor-posts-only", action="store_true", help="competitor terms: posts only (much faster)")
     ap.add_argument("--volume", action="store_true", help="pull each subreddit's monthly total volume")
     ap.add_argument("--brand-subs", nargs="*", default=None, help="override BRAND_SUBS")
@@ -429,15 +431,22 @@ def main():
     base = os.path.splitext(a.out)[0]
     write_outputs("brand subs done")
 
-    # Stage 1: posts for every subreddit and term (keyword post search is cheap)
+    # Arctic Shift allows roughly one request a minute from a shared cloud address, so the order is
+    # by value: FIGS posts everywhere -> FIGS comments (small subs) -> competitor posts in the subs
+    # with the most FIGS talk -> FIGS comments in the heavy subs.
+    figs_q = [q for q in FIGS_QUERIES if q not in POST_ONLY_QUERIES] if a.skip_post_only else FIGS_QUERIES
+    comp_q = COMPETITOR_QUERIES if a.competitors else []
+    sub_posts = {}
+
+    # Stage 1: FIGS posts for every subreddit
     for sub in subs:
         for src in sources:
-            for q in queries:
+            for q in figs_q:
                 n_p = add(search(src, "post", sub, q, start, end))
+                sub_posts[sub] = sub_posts.get(sub, 0) + n_p
                 print(f"r/{sub:22s} {src:8s} q={q:20s} posts +{n_p:4d}", flush=True)
         if a.reddit:
             print(f"r/{sub:22s} reddit   search               posts +{add(reddit_search(sub, 'figs')):4d}")
-
     if a.volume:
         vol = []
         for sub in subs + brand_subs:
@@ -447,23 +456,40 @@ def main():
             w.writeheader()
             w.writerows(vol)
         print(f"wrote {len(vol)} subreddit-month volume rows", flush=True)
-    write_outputs("posts done (all subs), no clinician-sub comments yet")
+    write_outputs("stage 1 done: FIGS posts, all subs")
 
-    # Stage 2: comments (full-text search is expensive on big subs, so those go last)
-    if not a.no_comments:
-        heavy = [x for x in HEAVY_COMMENT_SUBS if x in subs]
-        order = [x for x in subs if x not in heavy] + heavy
-        for i, sub in enumerate(order):
+    heavy = [x for x in HEAVY_COMMENT_SUBS if x in subs]
+
+    def figs_comments(sub_list):
+        for sub in sub_list:
             for src in sources:
-                for q in queries:
-                    if q in POST_ONLY_QUERIES or (q in COMPETITOR_QUERIES and a.competitor_posts_only):
+                for q in FIGS_QUERIES:
+                    if q in POST_ONLY_QUERIES:
                         continue
                     n_c = add(search(src, "comment", sub, q, start, end))
                     print(f"r/{sub:22s} {src:8s} q={q:20s} comments +{n_c:5d}", flush=True)
-            if sub == order[len(order) - len(heavy) - 1] if len(order) > len(heavy) else False:
-                write_outputs("comments done for all but the heavy subs: " + ", ".join(heavy))
-            elif sub in heavy:
-                write_outputs(f"comments done through r/{sub} (heavy subs in progress)")
+
+    # Stage 2: FIGS comments, light subs (most FIGS posts first)
+    if not a.no_comments:
+        light = sorted([x for x in subs if x not in heavy], key=lambda x: -sub_posts.get(x, 0))
+        figs_comments(light)
+        write_outputs("stage 2 done: FIGS comments in all but " + ", ".join(heavy))
+
+    # Stage 3: competitor posts in the subs with the most FIGS posts
+    if comp_q:
+        top = sorted(subs, key=lambda x: -sub_posts.get(x, 0))[:a.competitor_top_subs]
+        for sub in top:
+            for src in sources:
+                for q in comp_q:
+                    n_p = add(search(src, "post", sub, q, start, end))
+                    print(f"r/{sub:22s} {src:8s} q={q:20s} posts +{n_p:4d}", flush=True)
+        write_outputs("stage 3 done: competitor posts in " + ", ".join(top))
+
+    # Stage 4: FIGS comments in the heavy subs
+    if not a.no_comments:
+        for sub in heavy:
+            figs_comments([sub])
+            write_outputs(f"stage 4: FIGS comments done through r/{sub}")
     write_outputs("complete")
 
     # month-by-month count so coverage gaps are obvious
