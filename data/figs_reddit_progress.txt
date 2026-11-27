@@ -1,2 +1,2 @@
-brand subs done
-25520 rows
+stage 1 done: FIGS posts, all subs
+25874 rows

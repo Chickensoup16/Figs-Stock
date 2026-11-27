@@ -4,6 +4,9 @@ Tests which of management's 4Q25 explanations for the FIGS reacceleration show u
 
 ## Status
 
+**Interim results are in `WRITEUP.md` (memo) and `output/`.** They cover the r/Figsscrubs full history and FIGS posts in the 30 clinician subreddits. Clinician-subreddit comments and competitor-only posts were still being pulled at the time of writing.
+
+
 The code is written and tested offline. **No real data has been pulled yet.** Tested from a cloud container (Nov 27, 2026):
 - **Arctic Shift** works but rate-limits by query cost. From the shared cloud address it soon refused every request, so run the scrape from your own machine.
 - **PullPush** refuses automated clients ("does not provide free scraping resources for agents").

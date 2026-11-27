@@ -1,0 +1,43 @@
+segment,month,n,mean_compound,pct_negative
+clinician subs,2025-03,14,0.551,7.143
+clinician subs,2025-04,11,0.576,18.182
+clinician subs,2025-05,27,0.588,11.111
+clinician subs,2025-06,25,0.62,4.0
+clinician subs,2025-07,23,0.446,21.739
+clinician subs,2025-08,18,0.536,16.667
+clinician subs,2025-09,18,0.52,11.111
+clinician subs,2025-10,15,0.389,20.0
+clinician subs,2025-11,18,0.665,0.0
+clinician subs,2025-12,21,0.593,9.524
+clinician subs,2026-01,22,0.385,18.182
+clinician subs,2026-02,13,0.455,15.385
+clinician subs,2026-03,25,0.541,8.0
+clinician subs,2026-04,12,0.789,8.333
+clinician subs,2026-05,16,0.548,12.5
+clinician subs,2026-06,11,0.643,9.091
+clinician subs,2026-07,12,0.634,0.0
+clinician subs,2026-08,12,0.481,8.333
+clinician subs,2026-09,15,0.5,26.667
+clinician subs,2026-10,12,0.665,0.0
+clinician subs,2026-11,12,0.616,0.0
+r/Figsscrubs (brand sub),2025-03,661,0.276,13.918
+r/Figsscrubs (brand sub),2025-04,760,0.213,15.395
+r/Figsscrubs (brand sub),2025-05,783,0.273,15.07
+r/Figsscrubs (brand sub),2025-06,657,0.262,17.047
+r/Figsscrubs (brand sub),2025-07,753,0.275,14.343
+r/Figsscrubs (brand sub),2025-08,764,0.229,17.67
+r/Figsscrubs (brand sub),2025-09,709,0.243,15.515
+r/Figsscrubs (brand sub),2025-10,1005,0.183,18.308
+r/Figsscrubs (brand sub),2025-11,1231,0.165,19.09
+r/Figsscrubs (brand sub),2025-12,1332,0.227,18.544
+r/Figsscrubs (brand sub),2026-01,1001,0.176,19.78
+r/Figsscrubs (brand sub),2026-02,927,0.187,21.143
+r/Figsscrubs (brand sub),2026-03,1283,0.228,18.94
+r/Figsscrubs (brand sub),2026-04,1521,0.141,23.537
+r/Figsscrubs (brand sub),2026-05,1639,0.18,21.415
+r/Figsscrubs (brand sub),2026-06,1366,0.227,17.277
+r/Figsscrubs (brand sub),2026-07,1741,0.164,19.931
+r/Figsscrubs (brand sub),2026-08,1534,0.179,21.904
+r/Figsscrubs (brand sub),2026-09,1745,0.154,24.011
+r/Figsscrubs (brand sub),2026-10,2668,0.151,22.751
+r/Figsscrubs (brand sub),2026-11,1103,0.2,20.308

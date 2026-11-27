@@ -45,7 +45,11 @@ FIGS_RE = re.compile(r"\b(?:wear\s?figs|figs\s?pro|figspro|figs)\b|\bfigs?'s\b|\
 FRUIT_RE = re.compile(
     r"\b(?:fig (?:tree|jam|leaf|leaves|newton|preserves)|figs? (?:tree|trees|jam|and (?:goat|brie|prosciutto|honey)|"
     r"newtons?)|dried figs?|fresh figs?|fig jam|figs? (?:are|were) (?:ripe|delicious|in season)|eat(?:ing)? figs?|"
-    r"wasps?|prosciutto|fig cookies)\b", re.I)
+    r"wasps?|prosciutto|fig cookies|nuts and figs|figs and (?:nuts|dates|honey)|(?:\d|six|five|seven) figs)\b", re.I)
+# Spam (coupon-code bots etc.): dropped everywhere.
+SPAM_RE = re.compile(r"aliexpress|\brdlfi\d", re.I)
+# Never the brand, whatever else the row says ("close to 6 figs" = six figures; snacks).
+NOT_BRAND_RE = re.compile(r"\b(?:\d|six|five|seven) figs\b|\bnuts and figs\b|\bfigs and (?:nuts|dates)\b", re.I)
 # Words that say a "figs" mention really is the brand; a fruit-looking row with these is kept.
 SCRUB_RE = re.compile(r"\b(?:scrubs?|joggers?|pants?|top|tops|uniform|zamora|catarina|casma|yola|isabel|leon|"
                       r"axim|kade|livingston|figspro|shift|clinical|nurse|nursing|hospital|size|sizing)\b", re.I)
@@ -70,7 +74,7 @@ THEMES = {
     "Color / drop / limited": r"\bcolou?rs?\b|\bcolou?rways?\b|\blimited(?: edition)?\b|\bdrops?\b|\bnew release|"
                               r"\bseasonal\b|\bcollection\b|\bcollab",
     "Named styles": r"\b(?:zamora|catarina|casma|yola|isabel|leon|axim|kade|livingston|figs ?pro|figspro)\b",
-    "The Pitt / Noah Wyle / Emmys": r"\bthe pitt\b|\bnoah wyle\b|\bemmys?\b|\bdr\.? robby\b|\bgrey'?s anatomy\b|"
+    "The Pitt / Noah Wyle / Emmys": r"\bthe pitt\b|\bnoah wyle\b|\bemmys?\b|\bdr\.? robby\b|\btux(?:edo)?s?\b|\bgrey'?s anatomy\b|"
                                     r"\bcelebrit|\bon (?:tv|the show)\b",
     "Breast cancer campaign": r"\bbreast cancer\b|\bpink (?:scrubs|collection|ribbon)\b|\bawareness\b",
     "Sale / discount / code": r"\bsales?\b|\bdiscounts?\b|\bpromo\b|\bcodes?\b|\bcoupons?\b|\bblack friday\b|"
@@ -82,7 +86,8 @@ THEMES = {
     "Sizing / quality / returns": r"\bsiz(?:e|es|ing)\b|\bfit(?:s|ting)?\b|\bpill(?:ing|ed|s)?\b|\bfad(?:e|ed|ing)\b|"
                                   r"\bshrink|\bshrank\b|\breturn(?:s|ed)?\b|\bexchange\b|\bquality\b|\bseams?\b|"
                                   r"\bholes?\b|\bripped\b|\bfell apart\b|\bcheap(?:ly)? made\b|\bthin\b",
-    "Men's": r"\bmen'?s\b|\bmale nurse\b|\bguys?\b|\bhusband\b|\bboyfriend\b|\bfor men\b",
+    "Men's": r"\bmen'?s\b|\bmale (?:nurse|scrubs|version|fit)|\bfor (?:men|guys)\b|\bguys'? (?:scrubs|fit|version)|"
+             r"\bhusband\b|\bboyfriend\b|\bleon\b|\bpisco\b|\bcairo\b",
     "Physician / resident / MD": r"\bphysicians?\b|\bresidents?\b|\battendings?\b|\bdoctors?\b|\bsurgeons?\b|"
                                  r"\binterns?\b|\bmd\b|\bdo\b(?= student)|\bmed school\b",
 }
@@ -125,8 +130,11 @@ def load(path, brand_subs):
     df["brand_sub"] = df["subreddit"].str.lower().isin([s.lower() for s in brand_subs])
     for b, rx in BRANDS.items():
         df["m_" + b] = df["body"].str.contains(rx)
-    fruit = df["body"].str.contains(FRUIT_RE) & ~df["body"].str.contains(SCRUB_RE) & ~df["brand_sub"]
+    fruit = (df["body"].str.contains(FRUIT_RE) & ~df["body"].str.contains(SCRUB_RE) & ~df["brand_sub"]) | \
+        (df["body"].str.contains(NOT_BRAND_RE) & ~df["brand_sub"])
     df["is_fruit"] = fruit
+    df = df[~df["body"].str.contains(SPAM_RE)].copy()
+    fruit = df["is_fruit"]
     df["is_figs"] = (df["m_FIGS"] | df["brand_sub"]) & ~fruit
     df["period"] = df["month"].map(period)
     return df
@@ -223,69 +231,114 @@ def snippet(text, rx, width=260):
     return ("..." if a else "") + text[a:a + width].strip() + ("..." if a + width < len(text) else "")
 
 
-def chart_volume(t, path, normalized):
+SEGMENTS = ["r/Figsscrubs (brand sub)", "clinician subs"]
+
+
+def _style(ax):
+    ax.grid(axis="y", color=COLORS["grid"], lw=0.8, zorder=1)
+    for sp in ("top", "right", "left"):
+        ax.spines[sp].set_visible(False)
+    ax.tick_params(axis="y", colors=COLORS["muted"], length=0, labelsize=8)
+
+
+def _shade(ax, months, label=True):
+    if INFLECT[0] in months and INFLECT[1] in months:
+        i0, i1 = months.index(INFLECT[0]), months.index(INFLECT[1])
+        ax.axvspan(i0 - 0.5, i1 + 0.5, color=COLORS["shade"], zorder=0)
+        if label:
+            ax.text((i0 + i1) / 2, 0.97, "Sep-Dec 2025", transform=ax.get_xaxis_transform(),
+                    ha="center", va="top", fontsize=8.5, color=COLORS["muted"])
+
+
+def chart_volume(brand, clin, months, path):
+    """Two panels, shared x (no dual axis): brand-sub activity, and clinician-sub FIGS mentions."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    months = list(t.index)
-    x = range(len(months))
-    fig, ax = plt.subplots(figsize=(11, 4.6), dpi=150)
-    i0 = months.index(INFLECT[0]) if INFLECT[0] in months else None
-    i1 = months.index(INFLECT[1]) if INFLECT[1] in months else None
-    if i0 is not None and i1 is not None:
-        ax.axvspan(i0 - 0.5, i1 + 0.5, color=COLORS["shade"], zorder=0)
-        ax.text((i0 + i1) / 2, 1.0, "Sep-Dec 2025 inflection", transform=ax.get_xaxis_transform(),
-                ha="center", va="bottom", fontsize=9, color=COLORS["muted"])
-    if normalized:
-        y = t["figs_per_10k_comments"]
-        ax.plot(x, y, color=COLORS["s1"], lw=2, marker="o", ms=4, label="FIGS comments per 10k sub comments")
-        ax.set_ylabel("per 10k comments in the same subreddits", color=COLORS["muted"])
-        title = "FIGS mentions in clinician subreddits, per 10k comments"
+    x = list(range(len(months)))
+    fig, axes = plt.subplots(2, 1, figsize=(11, 7), dpi=150, sharex=True)
+    ax = axes[0]
+    _shade(ax, months)
+    ax.bar(x, brand["comments"], color=COLORS["s1"], width=0.7, label="comments", zorder=2)
+    ax.bar(x, brand["posts"], bottom=brand["comments"], color=COLORS["s2"], width=0.7, label="posts",
+           zorder=2, edgecolor="white", linewidth=1)
+    ax.set_title("r/Figsscrubs (FIGS brand subreddit): posts + comments per month", loc="left", fontsize=11,
+                 color=COLORS["text"])
+    ax.legend(frameon=False, loc="upper left", fontsize=8.5)
+    _style(ax)
+    ax = axes[1]
+    _shade(ax, months, label=False)
+    norm = "figs_posts_per_10k_posts" in clin and clin["figs_posts_per_10k_posts"].notna().sum() >= 6
+    if norm:
+        ax.plot(x, clin["figs_posts_per_10k_posts"], color=COLORS["s1"], lw=2, marker="o", ms=4, zorder=3)
+        ttl = "30 clinician subreddits: posts mentioning FIGS per 10k posts"
     else:
-        ax.bar(x, t["comments"], color=COLORS["s1"], width=0.7, label="comments", zorder=2)
-        ax.bar(x, t["posts"], bottom=t["comments"], color=COLORS["s2"], width=0.7, label="posts", zorder=2,
-               edgecolor="white", linewidth=1)
-        ax.set_ylabel("posts + comments mentioning FIGS", color=COLORS["muted"])
-        title = "Reddit posts and comments mentioning FIGS, by month"
-    ax.set_title(title, loc="left", fontsize=12, color=COLORS["text"])
-    ax.set_xticks(list(x))
+        ax.bar(x, clin["posts"], color=COLORS["s1"], width=0.7, zorder=2)
+        ttl = "30 clinician subreddits: posts mentioning FIGS"
+    if clin["comments"].sum():
+        ax.plot(x, clin["comments"], color=COLORS["s2"], lw=2, zorder=3, label="comments mentioning FIGS")
+    ax.set_title(ttl, loc="left", fontsize=11, color=COLORS["text"])
+    ax.set_ylim(bottom=0)
+    _style(ax)
+    ax.set_xticks(x)
     ax.set_xticklabels([pd.Period(m).strftime("%b\n%y") if i % 2 == 0 else "" for i, m in enumerate(months)],
                        fontsize=8, color=COLORS["muted"])
-    ax.grid(axis="y", color=COLORS["grid"], lw=0.8, zorder=1)
-    for s in ("top", "right", "left"):
-        ax.spines[s].set_visible(False)
-    ax.tick_params(axis="y", colors=COLORS["muted"], length=0)
-    ax.legend(frameon=False, loc="upper left", fontsize=9)
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
 
 
-def chart_themes(tp, path):
+def chart_themes(tp_by_seg, path):
+    """One panel per segment: theme share, baseline vs inflection (vs after)."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
-    tp = tp[[c for c in PERIODS[:2] if c in tp.columns]].sort_values(PERIODS[1] if PERIODS[1] in tp else PERIODS[0])
-    fig, ax = plt.subplots(figsize=(9, 0.42 * len(tp) + 1.4), dpi=150)
-    y = range(len(tp))
-    h = 0.38
-    for j, (col, colr) in enumerate(zip(tp.columns, (COLORS["s1"], COLORS["s2"]))):
-        vals = tp[col].values
-        ax.barh([i + (0.5 - j) * h for i in y], vals, height=h - 0.04, color=colr, label=col, zorder=2)
-        for i, v in zip(y, vals):
-            ax.text(v + 0.3, i + (0.5 - j) * h, f"{v:.1f}%", va="center", fontsize=7.5, color=COLORS["muted"])
-    ax.set_yticks(list(y))
-    ax.set_yticklabels(tp.index, fontsize=9, color=COLORS["text"])
-    ax.set_xlabel("% of FIGS posts+comments mentioning the theme", color=COLORS["muted"], fontsize=9)
-    ax.set_title("Theme mix: baseline vs inflection", loc="left", fontsize=12, color=COLORS["text"])
-    ax.grid(axis="x", color=COLORS["grid"], lw=0.8, zorder=1)
-    for s in ("top", "right", "left"):
-        ax.spines[s].set_visible(False)
-    ax.tick_params(colors=COLORS["muted"], length=0)
-    ax.legend(frameon=False, loc="lower right", fontsize=9)
+    segs = [s for s in tp_by_seg if tp_by_seg[s] is not None]
+    n = len(tp_by_seg[segs[0]])
+    fig, axes = plt.subplots(1, len(segs), figsize=(6.2 * len(segs), 0.5 * n + 1.8), dpi=150, sharey=True)
+    axes = axes if len(segs) > 1 else [axes]
+    order = tp_by_seg[segs[0]].sort_values(PERIODS[1]).index
+    cols = PERIODS
+    colors = (COLORS["s1"], COLORS["s2"], "#00b894")
+    h = 0.26
+    for ax, seg in zip(axes, segs):
+        tp = tp_by_seg[seg].reindex(order)
+        y = list(range(len(tp)))
+        for j, (col, colr) in enumerate(zip(cols, colors)):
+            vals = tp[col].fillna(0).values
+            ax.barh([i + (1 - j) * h for i in y], vals, height=h - 0.03, color=colr, label=col, zorder=2)
+            for i, v in zip(y, vals):
+                ax.text(v + 0.2, i + (1 - j) * h, f"{v:.1f}", va="center", fontsize=6.5, color=COLORS["muted"])
+        ax.set_yticks(y)
+        ax.set_yticklabels(tp.index, fontsize=8.5, color=COLORS["text"])
+        ax.set_title(f"{seg} (n={tp_by_seg[seg].attrs.get('n', '')})", loc="left", fontsize=10.5,
+                     color=COLORS["text"])
+        ax.set_xlabel("% of FIGS posts+comments mentioning the theme", color=COLORS["muted"], fontsize=8.5)
+        ax.grid(axis="x", color=COLORS["grid"], lw=0.8, zorder=1)
+        for sp in ("top", "right", "left"):
+            ax.spines[sp].set_visible(False)
+        ax.tick_params(colors=COLORS["muted"], length=0, labelsize=8)
+    axes[-1].legend(frameon=False, loc="lower right", fontsize=8)
+    fig.suptitle("Theme mix before, during and after the inflection", x=0.01, ha="left", fontsize=12,
+                 color=COLORS["text"])
     fig.tight_layout()
     fig.savefig(path)
     plt.close(fig)
+
+
+def seg_counts(f, months):
+    t = f.groupby(["month", "kind"]).size().unstack(fill_value=0).reindex(months, fill_value=0)
+    for k in ("post", "comment"):
+        if k not in t:
+            t[k] = 0
+    return t[["post", "comment"]].rename(columns={"post": "posts", "comment": "comments"})
+
+
+def _md(df):
+    try:
+        return df.to_markdown()
+    except ImportError:
+        return "```\n" + df.to_string() + "\n```"
 
 
 def main():
@@ -307,117 +360,156 @@ def main():
         brand_subs = a.brand_subs
 
     df = load(a.csv, brand_subs)
+    df["segment"] = df["brand_sub"].map({True: SEGMENTS[0], False: SEGMENTS[1]})
     months = all_months(df)
     volp = a.volume or os.path.splitext(a.csv)[0] + "_sub_volume.csv"
     vol = pd.read_csv(volp, dtype={"month": str}) if os.path.exists(volp) else None
-    if vol is not None:
-        vol = vol[vol["subreddit"].str.lower().isin(df.loc[~df["brand_sub"], "subreddit"].str.lower().unique())]
 
     df[df["is_fruit"]][["month", "subreddit", "kind", "body", "permalink"]].to_csv(o("fruit_check.csv"), index=False)
+    f = df[df["is_figs"]].copy()
+    fb, fc = f[f["brand_sub"]], f[~f["brand_sub"]]
+
+    # ---- volume
+    brand = seg_counts(fb, months)
+    clin = seg_counts(fc, months)
+    t = pd.concat([brand.add_prefix("brand_"), clin.add_prefix("clinician_")], axis=1)
+    t["inflection_window"] = [INFLECT[0] <= m <= INFLECT[1] for m in t.index]
+    if vol is not None and len(vol):
+        bl = [s.lower() for s in brand_subs]
+        vb = vol[vol["subreddit"].str.lower().isin(bl)].pivot_table(index="month", columns="kind",
+                                                                       values="count", aggfunc="sum").reindex(months)
+        vc = vol[~vol["subreddit"].str.lower().isin(bl)].pivot_table(index="month", columns="kind",
+                                                                        values="count", aggfunc="sum").reindex(months)
+        t["brand_sub_total_posts_archive"] = vb.get("posts")
+        t["brand_sub_total_comments_archive"] = vb.get("comments")
+        t["brand_coverage_pct"] = (100 * (brand["posts"] + brand["comments"]) /
+                                   (vb.get("posts") + vb.get("comments"))).round(1)
+        t["clinician_total_posts"] = vc.get("posts")
+        t["clinician_total_comments"] = vc.get("comments")
+        clin["figs_posts_per_10k_posts"] = 10000 * clin["posts"] / vc.get("posts")
+        t["clinician_figs_posts_per_10k_posts"] = clin["figs_posts_per_10k_posts"].round(2)
+        if clin["comments"].sum():
+            t["clinician_figs_comments_per_100k_comments"] = (100000 * clin["comments"] / vc.get("comments")).round(2)
+    t.to_csv(o("monthly_counts.csv"))
+    fc.groupby(["subreddit", "month"]).size().unstack(fill_value=0).reindex(columns=months, fill_value=0) \
+        .assign(total=lambda x: x.sum(axis=1)).sort_values("total", ascending=False).to_csv(o("monthly_by_subreddit.csv"))
     cov = coverage(df, months)
     cov.to_csv(o("coverage_by_month.csv"))
 
-    f = df[df["is_figs"]].copy()
-    t = monthly_counts(f, months, vol)
-    t.to_csv(o("monthly_counts.csv"))
-    f.groupby(["subreddit", "month"]).size().unstack(fill_value=0).reindex(columns=months, fill_value=0) \
-        .assign(total=lambda x: x.sum(axis=1)).sort_values("total", ascending=False).to_csv(o("monthly_by_subreddit.csv"))
+    # ---- share of voice: clinician subs (all pulled rows, any brand) and, separately, inside the brand sub
+    sov_rows = []
+    for seg, sub_df in (("clinician subs", df[~df["brand_sub"] & ~df["is_fruit"]]), ("r/Figsscrubs", fb)):
+        sov = pd.DataFrame({b: sub_df.groupby("month")["m_" + b].sum() for b in BRANDS}).reindex(months, fill_value=0)
+        sov["segment"] = seg
+        sov_rows.append(sov)
+    sov_all = pd.concat(sov_rows)
+    sov_all.to_csv(o("share_of_voice.csv"))
+    sov_period = {}
+    for seg, sov in sov_all.groupby("segment"):
+        sp = sov.drop(columns="segment").groupby(sov.index.map(period)).sum().reindex(PERIODS)
+        sov_period[seg] = sp
 
-    # share of voice (clinician subs only; the brand sub would inflate FIGS by construction)
-    nb = df[~df["brand_sub"] & ~df["is_fruit"]]
-    sov = pd.DataFrame({b: nb.groupby("month")["m_" + b].sum() for b in BRANDS}).reindex(months, fill_value=0)
-    share = sov.div(sov.sum(axis=1).replace(0, pd.NA), axis=0).mul(100).round(1)
-    pd.concat([sov.add_suffix(" n"), share.add_suffix(" %")], axis=1).to_csv(o("share_of_voice.csv"))
-    sov_period = sov.groupby(sov.index.map(period)).sum().reindex(PERIODS)
-    sov_period_share = sov_period.div(sov_period.sum(axis=1), axis=0).mul(100).round(1)
-
+    # ---- themes
     for th, rx in THEMES.items():
         f["t_" + th] = f["body"].str.contains(rx)
     tcols = ["t_" + th for th in THEMES]
-    tm = f.groupby("month")[tcols].sum().reindex(months, fill_value=0)
-    tm.columns = list(THEMES)
-    n_m = f.groupby("month").size().reindex(months, fill_value=0)
-    pd.concat([tm.add_suffix(" n"), tm.div(n_m.replace(0, pd.NA), axis=0).mul(100).round(1).add_suffix(" %"),
-               n_m.rename("figs_rows")], axis=1).to_csv(o("themes_monthly.csv"))
-    tp = (f.groupby("period")[tcols].mean().mul(100).round(1).T.reindex(columns=PERIODS))
-    tp.index = list(THEMES)
-    tp.to_csv(o("themes_period.csv"))
+    tm_rows, tp_by_seg = [], {}
+    for seg in SEGMENTS:
+        g = f[f["segment"] == seg]
+        tm = g.groupby("month")[tcols].sum().reindex(months, fill_value=0)
+        tm.columns = list(THEMES)
+        n_m = g.groupby("month").size().reindex(months, fill_value=0)
+        x = pd.concat([tm.add_suffix(" n"), tm.div(n_m.replace(0, pd.NA), axis=0).mul(100).round(1).add_suffix(" %"),
+                       n_m.rename("figs_rows")], axis=1)
+        x.insert(0, "segment", seg)
+        tm_rows.append(x)
+        tp = g.groupby("period")[tcols].mean().mul(100).round(1).T.reindex(columns=PERIODS)
+        tp.index = list(THEMES)
+        tp.attrs["n"] = "/".join(str(int((g["period"] == p).sum())) for p in PERIODS)
+        tp_by_seg[seg] = tp if len(g) else None
+    pd.concat(tm_rows).to_csv(o("themes_monthly.csv"))
+    pd.concat({k: v for k, v in tp_by_seg.items() if v is not None}).to_csv(o("themes_period.csv"))
 
-    base = f[f["period"] == PERIODS[0]]["body"].tolist()
-    infl = f[f["period"] == PERIODS[1]]["body"].tolist()
-    lo = log_odds(infl, base)
-    lo.to_csv(o("distinctive_terms.csv"), index=False)
+    # ---- distinctive terms
+    lo_all = []
+    for seg in SEGMENTS:
+        g = f[f["segment"] == seg]
+        lo = log_odds(g[g["period"] == PERIODS[1]]["body"].tolist(), g[g["period"] == PERIODS[0]]["body"].tolist(),
+                      min_count=5 if seg == SEGMENTS[0] else 3)
+        lo_all.append(lo.assign(segment=seg))
+    lo_all = pd.concat(lo_all)
+    lo_all.to_csv(o("distinctive_terms.csv"), index=False)
 
+    # ---- sentiment
     sm, method, fs = sentiment(f)
-    sm.reindex(months).to_csv(o("sentiment_monthly.csv"))
+    sm_seg = fs.groupby(["segment", "month"])["compound"].agg(n="size", mean_compound="mean")
+    sm_seg["pct_negative"] = fs.groupby(["segment", "month"])["compound"].apply(lambda x: 100 * (x <= -0.05).mean())
+    sm_seg.round(3).to_csv(o("sentiment_monthly.csv"))
 
-    posts = f[(f["kind"] == "post") & (f["month"] >= TOP_MONTHS[0]) & (f["month"] <= TOP_MONTHS[1])]
-    top = posts.sort_values("score", ascending=False).groupby("month").head(10) \
-        .sort_values(["month", "score"], ascending=[True, False])
-    top[["month", "score", "num_comments", "subreddit", "title", "permalink"]].to_csv(o("top_posts_by_month.csv"),
-                                                                                     index=False)
+    # ---- top posts per month, per segment
+    posts = fs[(fs["kind"] == "post") & (fs["month"] >= TOP_MONTHS[0]) & (fs["month"] <= TOP_MONTHS[1])]
+    top = posts.sort_values("score", ascending=False).groupby(["segment", "month"]).head(10) \
+        .sort_values(["segment", "month", "score"], ascending=[True, True, False])
+    top[["segment", "month", "score", "num_comments", "subreddit", "title", "permalink"]] \
+        .to_csv(o("top_posts_by_month.csv"), index=False)
 
+    # ---- quote candidates (inflection months)
     q = []
     fi = fs[fs["period"] == PERIODS[1]]
     for th, rx in THEMES.items():
-        # prefer rows that name FIGS explicitly (not just brand-sub rows), fall back to any theme hit
-        hit = fi[fi["t_" + th] & fi["m_FIGS"]]
-        hit = hit if len(hit) >= 3 else fi[fi["t_" + th]]
-        for _, r in hit.sort_values("score", ascending=False).head(5).iterrows():
-            q.append({"theme": th, "month": r["month"], "score": r["score"], "subreddit": r["subreddit"],
-                      "kind": r["kind"], "sentiment": round(r["compound"], 2),
-                      "quote": snippet(r["body"], rx), "permalink": r["permalink"]})
+        for seg in SEGMENTS:
+            hit = fi[fi["t_" + th] & (fi["segment"] == seg)]
+            for _, r in hit.sort_values("score", ascending=False).head(4).iterrows():
+                q.append({"theme": th, "segment": seg, "month": r["month"], "score": r["score"],
+                          "subreddit": r["subreddit"], "kind": r["kind"], "sentiment": round(r["compound"], 2),
+                          "quote": snippet(r["body"], rx), "permalink": r["permalink"]})
     pd.DataFrame(q).to_csv(o("quote_candidates.csv"), index=False)
 
-    normalized = "figs_per_10k_comments" in t and t["figs_per_10k_comments"].notna().sum() >= 6
-    chart_volume(t, o("chart_monthly_volume.png"), normalized=False)
-    if normalized:
-        chart_volume(t, o("chart_monthly_volume_normalized.png"), normalized=True)
-    chart_themes(tp, o("chart_theme_mix.png"))
+    chart_volume(brand, clin, months, o("chart_monthly_volume.png"))
+    chart_themes(tp_by_seg, o("chart_theme_mix.png"))
 
-    # ---- findings.md: the numbers, for the hand-written write-up
-    def per_month(p):
+    # ---- findings.md
+    def pavg(series, p):
         ms = [m for m in months if period(m) == p]
-        return t.loc[ms, "total"].mean() if ms else float("nan")
+        return series.reindex(ms).mean()
     L = ["# FIGS Reddit: computed findings", "",
-         f"Rows pulled: {len(df):,}; rows mentioning FIGS after the fruit filter: {len(f):,} "
-         f"({int(df['is_fruit'].sum())} dropped as fruit, see fruit_check.csv). Months: {months[0]} to {months[-1]}.",
-         f"Sentiment method: {method}.", "", "## Volume (FIGS posts+comments per month, average)", ""]
-    for p in PERIODS:
-        L.append(f"- {p}: {per_month(p):.1f}")
-    b, i = per_month(PERIODS[0]), per_month(PERIODS[1])
-    if b:
-        L.append(f"- inflection vs baseline: {100 * (i / b - 1):+.0f}%")
-    if normalized:
-        nm = t.groupby(t.index.map(period))["figs_per_10k_comments"].mean()
-        L.append("- per 10k comments in the same subs: " + ", ".join(f"{p} {nm.get(p, float('nan')):.2f}" for p in PERIODS))
-    L += ["", "## Coverage (months flagged as < 50% of trailing 6-month median)", ""]
+         f"Months: {months[0]} to {months[-1]}. Rows: {len(df):,}; FIGS rows after fruit filter: {len(f):,} "
+         f"(r/Figsscrubs {len(fb):,}, clinician subs {len(fc):,}; {int(df['is_fruit'].sum())} dropped as fruit). "
+         f"Clinician-sub rows by kind: {fc['kind'].value_counts().to_dict()}. Sentiment: {method}.", ""]
+    for seg, ser in ((SEGMENTS[0] + " posts+comments / month", brand.sum(axis=1)),
+                     (SEGMENTS[1] + " FIGS posts / month", clin["posts"]),
+                     (SEGMENTS[1] + " FIGS posts per 10k posts", clin.get("figs_posts_per_10k_posts")),
+                     (SEGMENTS[1] + " FIGS comments / month", clin["comments"]),
+                     ("brand sub total posts (archive count)", t.get("brand_sub_total_posts_archive"))):
+        if ser is None or not ser.sum():
+            continue
+        v = [pavg(ser, p) for p in PERIODS]
+        L.append(f"- {seg}: " + ", ".join(f"{p} {x:.2f}" for p, x in zip(PERIODS, v)) +
+                 (f"; inflection vs baseline {100 * (v[1] / v[0] - 1):+.0f}%" if v[0] else ""))
+    if "brand_coverage_pct" in t:
+        L.append(f"- r/Figsscrubs rows pulled as % of archive's own monthly count: "
+                 f"min {t['brand_coverage_pct'].min():.0f}%, median {t['brand_coverage_pct'].median():.0f}%")
     flagged = cov.index[cov["flag_low"]].tolist()
-    L.append(", ".join(flagged) if flagged else "none flagged")
-    L += ["", "## Share of voice by period (% of brand mentions, clinician subs)", "",
-          sov_period_share.T.to_markdown() if hasattr(pd.DataFrame, "to_markdown") and _has_tabulate() else
-          sov_period_share.T.to_string(), "",
-          "## Theme share by period (% of FIGS rows)", "",
-          tp.to_markdown() if _has_tabulate() else tp.to_string(), "",
-          "## Distinctive terms, Sep-Dec 25 vs Mar-Aug 25 (log-odds z, top 25 each way)", ""]
-    for d in ("more in Sep-Dec 25", "more in Mar-Aug 25"):
-        x = lo[lo["direction"] == d].head(25)
-        L.append(f"- {d}: " + ", ".join(f"{r.term} ({r.z:.1f})" for r in x.itertuples()))
-    L += ["", "## Sentiment by period", ""]
-    sp = fs.groupby("period")["compound"].agg(["size", "mean"]).reindex(PERIODS)
-    for p, r in sp.iterrows():
-        L.append(f"- {p}: n={r['size']:.0f}, mean compound {r['mean']:.3f}")
+    L += ["", "Low-coverage months (< 50% of trailing 6-month median): " + (", ".join(flagged) or "none"), ""]
+    for seg, sp in sov_period.items():
+        sp = sp.loc[:, sp.sum() > 0]
+        share = sp.div(sp.sum(axis=1), axis=0).mul(100).round(1)
+        L += [f"## Brand mentions by period, {seg} (counts, then %)", "", _md(sp.T), "", _md(share.T), ""]
+    for seg, tp in tp_by_seg.items():
+        if tp is not None:
+            L += [f"## Theme share by period, {seg} (% of FIGS rows; n = {tp.attrs['n']})", "", _md(tp), ""]
+    for seg in SEGMENTS:
+        x = lo_all[lo_all["segment"] == seg]
+        L.append(f"## Distinctive terms Sep-Dec 25 vs Mar-Aug 25, {seg} (log-odds z)")
+        for d in ("more in Sep-Dec 25", "more in Mar-Aug 25"):
+            y = x[x["direction"] == d].head(30)
+            L.append(f"- {d}: " + ", ".join(f"{r.term} ({r.z:.1f})" for r in y.itertuples()))
+        L.append("")
+    sp = fs.groupby(["segment", "period"])["compound"].agg(["size", "mean"])
+    L += ["## Sentiment by period", "", _md(sp.round(3)), ""]
     with open(o("findings.md"), "w") as fh:
         fh.write("\n".join(L) + "\n")
     print("\n".join(L))
-
-
-def _has_tabulate():
-    try:
-        import tabulate  # noqa: F401
-        return True
-    except ImportError:
-        return False
 
 
 if __name__ == "__main__":
