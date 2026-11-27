@@ -187,9 +187,13 @@ def week_windows(start, end):
 
 def search(source, kind, sub, q, start, end):
     """All items of `kind` ('post'|'comment') in r/sub matching q (None = everything) in [start, end).
-    Walks forward in time, 100 per page. Posts go month by month, comments week by week; a window
-    that keeps timing out is split in half (down to 3 hours)."""
-    windows = month_windows(start, end) if kind == "post" else week_windows(start, end)
+    Walks forward in time, 100 per page. Posts: one window for the whole range. Comments: quarterly
+    windows. Any window that keeps timing out is split in half (down to 3 hours), and the split is cached."""
+    if kind == "post":
+        windows = [(start, end)]                           # keyword post search is cheap; page through it
+    else:                                                  # comment full-text search: quarters, split on time-out
+        ms = month_windows(start, end)
+        windows = [(ms[i][0], ms[min(i + 2, len(ms) - 1)][1]) for i in range(0, len(ms), 3)]
     rows = []
     for w0, w1 in windows:
         rows += search_window(source, kind, sub, q, w0, w1)
