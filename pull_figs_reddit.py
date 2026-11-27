@@ -116,7 +116,10 @@ def get(source, url, params, window_end=None, tries=6):
             return TIMEOUT if isinstance(js, dict) and js.get("_timeout") else js
 
     slow_timeouts = 0
-    for i in range(tries):
+    i = 0
+    rate_waits = 0
+    while i < tries:
+        i += 1
         t0 = time.time()
         try:
             req = urllib.request.Request(full, headers={"User-Agent": UA, "Accept": "application/json"})
@@ -141,6 +144,12 @@ def get(source, url, params, window_end=None, tries=6):
                 print(f"  {e.code} from {source} ({'slow query' if slow else 'rate limit'}); waiting {wait}s",
                       file=sys.stderr)
                 time.sleep(min(wait, 300) + 1)
+                if not slow:                                # rate limit: not a failure, just wait
+                    rate_waits += 1
+                    i -= 1
+                    if rate_waits > 60:                     # ~1 hour of nothing but rate limits
+                        print("  still rate-limited after ~1h; giving up on this request", file=sys.stderr)
+                        break
                 if slow_timeouts >= 1:
                     STATS["timeouts"] = STATS.get("timeouts", 0) + 1
                     os.makedirs(os.path.dirname(path), exist_ok=True)   # remember: go straight to a split
