@@ -61,6 +61,8 @@ COMPETITOR_QUERIES = [
 ]
 # Brand-specific subreddits: every post is about FIGS, so the whole window is pulled with no query.
 # Only add a name after `--check-subs` shows it is the scrubs brand (r/Figs is fig trees).
+# Subreddits whose comment full-text search is slow (2-3 day windows, ~1 request/min); done last.
+HEAVY_COMMENT_SUBS = ["nursing", "medicine", "Residency", "medicalschool", "StudentNurse"]
 BRAND_SUBS = ["Figsscrubs"]          # confirmed Nov 2026: ~10.6k members, "all things FIGS"
 BRAND_SUB_CANDIDATES = ["Figsscrubs", "wearfigs", "Figs"]
 
@@ -403,34 +405,38 @@ def main():
         if a.reddit:
             print(f"r/{sub:22s} reddit   /new                 posts +{add(reddit_new(sub)):4d}")
 
+    def write_outputs(stage):
+        rows.sort(key=lambda r: r["created_utc"])
+        cols = list(norm("post", {}, "", "").keys())
+        with open(a.out, "w", newline="", encoding="utf-8") as f:
+            w = csv.DictWriter(f, fieldnames=cols)
+            w.writeheader()
+            w.writerows(rows)
+        cov = {}
+        for r in rows:
+            for s_ in r["source"].split("|"):
+                key = (r["month"], s_, r["kind"])
+                cov[key] = cov.get(key, 0) + 1
+        with open(base + "_coverage.csv", "w", newline="") as f:
+            w = csv.writer(f)
+            w.writerow(["month", "source", "kind", "rows"])
+            for k in sorted(cov):
+                w.writerow([*k, cov[k]])
+        with open(base + "_progress.txt", "w") as f:
+            f.write(f"{stage}\n{len(rows)} rows\n")
+        print(f"checkpoint [{stage}]: wrote {len(rows)} rows to {a.out}", flush=True)
+
+    base = os.path.splitext(a.out)[0]
+    write_outputs("brand subs done")
+
+    # Stage 1: posts for every subreddit and term (keyword post search is cheap)
     for sub in subs:
         for src in sources:
             for q in queries:
                 n_p = add(search(src, "post", sub, q, start, end))
-                skip_c = a.no_comments or q in POST_ONLY_QUERIES or (q in COMPETITOR_QUERIES and a.competitor_posts_only)
-                n_c = 0 if skip_c else add(search(src, "comment", sub, q, start, end))
-                print(f"r/{sub:22s} {src:8s} q={q:20s} posts +{n_p:4d}  comments +{n_c:5d}", flush=True)
+                print(f"r/{sub:22s} {src:8s} q={q:20s} posts +{n_p:4d}", flush=True)
         if a.reddit:
             print(f"r/{sub:22s} reddit   search               posts +{add(reddit_search(sub, 'figs')):4d}")
-
-    rows.sort(key=lambda r: r["created_utc"])
-    cols = list(norm("post", {}, "", "").keys())
-    with open(a.out, "w", newline="", encoding="utf-8") as f:
-        w = csv.DictWriter(f, fieldnames=cols)
-        w.writeheader()
-        w.writerows(rows)
-
-    base = os.path.splitext(a.out)[0]
-    cov = {}
-    for r in rows:
-        for s in r["source"].split("|"):
-            key = (r["month"], s, r["kind"])
-            cov[key] = cov.get(key, 0) + 1
-    with open(base + "_coverage.csv", "w", newline="") as f:
-        w = csv.writer(f)
-        w.writerow(["month", "source", "kind", "rows"])
-        for k in sorted(cov):
-            w.writerow([*k, cov[k]])
 
     if a.volume:
         vol = []
@@ -440,7 +446,25 @@ def main():
             w = csv.DictWriter(f, fieldnames=["subreddit", "month", "kind", "count"])
             w.writeheader()
             w.writerows(vol)
-        print(f"wrote {len(vol)} subreddit-month volume rows")
+        print(f"wrote {len(vol)} subreddit-month volume rows", flush=True)
+    write_outputs("posts done (all subs), no clinician-sub comments yet")
+
+    # Stage 2: comments (full-text search is expensive on big subs, so those go last)
+    if not a.no_comments:
+        heavy = [x for x in HEAVY_COMMENT_SUBS if x in subs]
+        order = [x for x in subs if x not in heavy] + heavy
+        for i, sub in enumerate(order):
+            for src in sources:
+                for q in queries:
+                    if q in POST_ONLY_QUERIES or (q in COMPETITOR_QUERIES and a.competitor_posts_only):
+                        continue
+                    n_c = add(search(src, "comment", sub, q, start, end))
+                    print(f"r/{sub:22s} {src:8s} q={q:20s} comments +{n_c:5d}", flush=True)
+            if sub == order[len(order) - len(heavy) - 1] if len(order) > len(heavy) else False:
+                write_outputs("comments done for all but the heavy subs: " + ", ".join(heavy))
+            elif sub in heavy:
+                write_outputs(f"comments done through r/{sub} (heavy subs in progress)")
+    write_outputs("complete")
 
     # month-by-month count so coverage gaps are obvious
     by = {}
