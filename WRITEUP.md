@@ -1,10 +1,10 @@
 # FIGS: what clinicians on Reddit said around the 4Q25 inflection
 
-*Interim read, data pulled Nov 27, 2026. Covers Mar 2025 – Nov 27, 2026.*
+*Interim read, data pulled Nov 27–28, 2026. Main window Mar 2025 – Nov 27, 2026; the 2022–2026 history section uses Jan 2022 on.*
 
 ## Bottom line
 
-- **Enthusiast engagement inflected in Oct 2025, the same quarter as the card-panel data.** r/Figsscrubs, FIGS' fan subreddit (~10.6k members), went from 105 posts a month in Mar–Aug 2025 to 158 in Sep–Dec 2025 (+51%), and 181 a month from Jan 2026 on (+73% vs baseline). Posts plus comments rose from 730 to 1,070 a month (+47%). The step-up starts in October, not September: Sep 2025 was flat at 709.
+- **Enthusiast engagement rose in Oct 2025, the same quarter as the card-panel data, but the 2022–2026 history shows a step-up of the same size every Sep–Dec (see the next section).** r/Figsscrubs, FIGS' fan subreddit (~10.6k members), went from 105 posts a month in Mar–Aug 2025 to 158 in Sep–Dec 2025 (+51%), and 181 a month from Jan 2026 on (+73% vs baseline). Posts plus comments rose from 730 to 1,070 a month (+47%). The step-up starts in October, not September: Sep 2025 was flat at 709.
 - **The broad clinician subreddits did not inflect, at least in posts.** In 30 clinician subreddits, posts mentioning FIGS ran at 8.2 per 10k posts in the baseline, 8.8 in Sep–Dec 2025 and 8.1 since. Comments for those subreddits are still being pulled (see Coverage).
 - **"Less discounting" has the clearest support, and it came straight from customers.** Black Friday 2025 drew a wave of complaints that the sale was shallower than in prior years. A price increase followed in Jan 2026. After that, sale and discount talk fell to about half its old share and has stayed there.
 - **Color newness and scarcity drive the enthusiast chatter.** The words that rose most in Sep–Dec 2025 were almost all colors and drops. Fans chased returning colors (Espresso, Caribbean Blue), complained about new ones, and resold limited items above retail.
@@ -15,6 +15,25 @@
   - sentiment in the fan subreddit has cooled steadily;
   - sizing-inconsistency complaints went viral in Oct 2026;
   - FIGS' comparison set inside its own threads is slowly shifting toward Fabletics.
+
+## 2022–2026 history: the Sep–Dec 2025 rise is the usual seasonal step-up
+
+Extending the pull back to Jan 2022 changes how to read the fan-subreddit inflection. See `output/chart_history.png` and `output/history_seasonality.csv`.
+
+- **r/Figsscrubs steps up every Sep–Dec.** Posts per month, Sep–Dec vs Mar–Aug of the same year: 2022 +42%, 2023 +15%, 2024 +49%, **2025 +51%**. The 2025 step-up is the same size as 2024's.
+- **Year-over-year growth did not accelerate in Sep–Dec 2025.** Posts grew +59% YoY in Mar–Aug 2025 and +60% YoY in Sep–Dec 2025. Posts plus comments slowed from +94% to +58%. For comparison, Sep–Dec 2024 was +158% YoY, so 2024 was the bigger acceleration in this data. The subreddit has roughly doubled every year since 2022 and kept growing in 2026 (Mar–Aug 2026 posts +79% YoY).
+- **So the fan-subreddit numbers alone don't confirm a 4Q25 reacceleration.** They're consistent with a fast-growing enthusiast community with a strong holiday season, and they don't contradict the card data either. The subreddit's growth reflects the community as much as FIGS sales.
+- **Clinician subreddits are flat to down over four years.** In the 13 clinician subreddits with full history, FIGS posts ran 169 (2022), 171 (2023), 245 (2024), 187 (2025) and 144 (2026 through Nov). There's no Sep–Dec bump in any year. FIGS posts in r/nursing and similar subs peaked in early 2024.
+- **Black Friday 2025 was shallower than 2024, consistent with "less discounting."** In the Nov 15 – Dec 5 window, the median discount fans quoted was 20% in 2022, 2023 and 2025 but **25% in 2024**. Sale talk was 23% of fan rows at Black Friday 2024 and 19% in 2025. The share of negative sale comments was similar (24% vs 20%); fans complained in both years. Discount percentages are parsed from text, from 60 (2024) and 99 (2025) mentions, so treat them as directional. See `output/chart_black_friday.png` and `output/history_black_friday.csv`.
+- **Longer trends in the fan subreddit:**
+  - **Wide-leg is a real multi-year trend:** 0.4% of rows (2023) → 1.3% (2024) → 3.0% (2025) → 5.0% (2026).
+  - **Quality and sizing complaints have fallen as a share:** 31% (2023) → 26% → 21% → 18% (2026).
+  - **Sentiment has cooled every year since 2023:** VADER mean 0.31 (2023) → 0.26 → 0.23 → 0.18 (2026). The 2025 cooling in this memo is part of that longer slide, not new.
+  - **Core-style mentions keep fading:** 14% (2022) → 7% (2026).
+- **Coverage for this section:**
+  - r/Figsscrubs is complete from Jan 2022.
+  - The clinician series covers 13 of the 30 subreddits. r/nursing, r/StudentNurse, r/Nurses, r/medicine, r/Residency, r/medicalschool and r/physicianassistant are among them; they produced most FIGS mentions in 2025 as well. The other 17 are still being pulled.
+  - Pre-2025 clinician comments and subreddit sizes are not pulled, so the clinician history is a raw count of posts and isn't scaled by each subreddit's size.
 
 ## Hypothesis scorecard
 
@@ -87,7 +106,7 @@ Percentages are the share of FIGS posts and comments that mention the theme, for
 - **Clinician-subreddit comments are not in this read.** The archive's full-text comment search is slow and rate-limited, and it is still running. The clinician numbers above are from posts only (352 FIGS posts). Competitor-only posts (e.g. a Fabletics thread that never mentions FIGS) are also still being pulled. I'll update the volume, share-of-voice and theme numbers when they land.
 - **Upvote counts** are as the archive captured them. For older posts that is usually close to final; for very recent posts it can understate.
 - **Nov 2026 is a partial month** (through Nov 27).
-- **No pre-March-2025 baseline.** Black Friday 2025 can't be compared with Black Friday 2024 in this data, except through users' own statements about prior years.
+- **History before Mar 2025** covers r/Figsscrubs in full and FIGS posts in 13 of the 30 clinician subreddits. It doesn't include clinician comments, competitor posts or subreddit sizes.
 - **Who is represented.**
   - r/Figsscrubs is a self-selected group of heavy buyers. Its growth is a good read on enthusiast engagement and a poor read on the broader market.
   - Reddit skews toward nurses and students. Physicians are under-represented, and that is noted, not corrected.
@@ -97,6 +116,7 @@ Percentages are the share of FIGS posts and comments that mention the theme, for
 
 ## Files
 
+- **2022–2026 history:** `output/chart_history.png`, `output/chart_black_friday.png`, `output/history_*.csv`, made by `analyze_history.py`.
 - **Charts:** `output/chart_monthly_volume.png` (brand-sub activity and clinician-sub FIGS posts per 10k posts, Sep–Dec 2025 shaded) and `output/chart_theme_mix.png`.
 - **Numbers:** `output/findings.md` has every figure in this memo. The per-month CSVs are in `output/`.
 - **Raw data:** `data/figs_reddit.csv` (every row with permalink) and `data/raw/` (every API response).

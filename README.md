@@ -6,6 +6,8 @@ Tests which of management's 4Q25 explanations for the FIGS reacceleration show u
 
 **Interim results are in `WRITEUP.md` (memo) and `output/`.** They cover the r/Figsscrubs full history and FIGS posts in the 30 clinician subreddits. Clinician-subreddit comments and competitor-only posts were still being pulled at the time of writing.
 
+**2022–2026 history** (`analyze_history.py` → `output/history_*.csv`, `chart_history.png`, `chart_black_friday.png`): r/Figsscrubs from Jan 2022 in full, plus FIGS posts in the 13 clinician subreddits whose Jan 2022–Feb 2025 pull has finished (`data/figs_reddit_2022_clin.csv`, rebuilt from the raw cache). The remaining 17 subreddits are still being pulled; `./run_pull.sh` resumes from the cache.
+
 
 The code is written and tested offline. **No real data has been pulled yet.** Tested from a cloud container (Nov 27, 2026):
 - **Arctic Shift** works but rate-limits by query cost. From the shared cloud address it soon refused every request, so run the scrape from your own machine.

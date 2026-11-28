@@ -1,0 +1,28 @@
+ year                         series  mar_aug_avg  sep_dec_avg  sep_dec_vs_mar_aug_pct  mar_aug_yoy_pct  sep_dec_yoy_pct
+ 2022             r/Figsscrubs posts         20.5         29.0                    41.5              NaN              NaN
+ 2023             r/Figsscrubs posts         33.3         38.2                    14.7             62.6             31.9
+ 2024             r/Figsscrubs posts         66.2         98.8                    49.2             98.5            158.2
+ 2025             r/Figsscrubs posts        105.0        158.2                    50.7             58.7             60.3
+ 2026             r/Figsscrubs posts        187.7          NaN                     NaN             78.7              NaN
+ 2022    r/Figsscrubs posts+comments         61.7        129.0                   109.2              NaN              NaN
+ 2023    r/Figsscrubs posts+comments        162.7        191.5                    17.7            163.8             48.4
+ 2024    r/Figsscrubs posts+comments        376.7        675.0                    79.2            131.6            252.5
+ 2025    r/Figsscrubs posts+comments        729.7       1069.2                    46.5             93.7             58.4
+ 2026    r/Figsscrubs posts+comments       1514.0          NaN                     NaN            107.5              NaN
+ 2022 clinician FIGS posts (13 subs)         14.5         17.5                    20.7              NaN              NaN
+ 2023 clinician FIGS posts (13 subs)         14.2         13.2                    -6.5             -2.3            -24.3
+ 2024 clinician FIGS posts (13 subs)         22.8         15.0                   -34.3             61.2             13.2
+ 2025 clinician FIGS posts (13 subs)         16.3         14.0                   -14.3            -28.5             -6.7
+ 2026 clinician FIGS posts (13 subs)         13.3          NaN                     NaN            -18.4              NaN
+ year  rows  sale_rows  pct_sale  discount_mentions  median_discount_quoted  most_common_discount  sale_rows_mean_sentiment  sale_rows_pct_negative
+ 2022   154         37      24.0                 11                    20.0                    20                     0.275                     8.1
+ 2023   212         40      18.9                 12                    20.0                    20                     0.187                    22.5
+ 2024   589        136      23.1                 60                    25.0                    20                     0.124                    24.3
+ 2025  1004        188      18.7                 99                    20.0                    20                     0.140                    20.2
+      n_rows  mean_sentiment  Wide-leg / flare / bootcut  Color / drop / limited  Named styles  The Pitt / Noah Wyle / Emmys  Breast cancer campaign  Sale / discount / code  Price / expensive  New buyer / switched / new grad  Sizing / quality / returns  Men's  Physician / resident / MD
+year                                                                                                                                                                                                                                                                                          
+2022     971           0.303                         0.7                    16.7          14.2                           0.0                     0.1                    10.9                5.0                              1.5                        27.5    2.9                        0.1
+2023    2031           0.309                         0.4                    15.7          13.1                           0.2                     0.0                    10.5                3.6                              2.5                        30.8    1.6                        0.1
+2024    5485           0.255                         1.3                    14.6          10.1                           0.1                     0.2                    12.9                3.4                              1.8                        26.0    1.6                        0.4
+2025    9618           0.232                         3.0                    15.4           9.0                           0.1                     0.2                    12.4                4.7                              1.3                        20.8    1.3                        0.3
+2026   16528           0.176                         5.0                    16.1           7.4                           0.2                     0.3                     6.6                3.3                              1.3                        18.1    1.0                        0.4

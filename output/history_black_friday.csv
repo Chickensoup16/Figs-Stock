@@ -1,0 +1,5 @@
+year,rows,sale_rows,pct_sale,discount_mentions,median_discount_quoted,most_common_discount,sale_rows_mean_sentiment,sale_rows_pct_negative
+2022,154,37,24.0,11,20.0,20,0.275,8.1
+2023,212,40,18.9,12,20.0,20,0.187,22.5
+2024,589,136,23.1,60,25.0,20,0.124,24.3
+2025,1004,188,18.7,99,20.0,20,0.14,20.2
