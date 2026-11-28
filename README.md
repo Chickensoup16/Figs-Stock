@@ -64,6 +64,7 @@ python3 tests/test_pipeline.py
 | `coverage_by_month.csv` | Rows per month and source; flags any month below 50% of its trailing 6-month median |
 | `fruit_check.csv` | Rows dropped as the fruit, to check by eye |
 | `findings.md` | All headline numbers in one place, for the write-up |
+| `colors_*`, `styles_*`, `chart_colors.png`, `chart_styles.png` | Most-discussed colors and styles, recent vs prior (`analyze_colors_styles.py`; write-up in `COLORS_STYLES.md`) |
 
 ## Caveats built in
 
