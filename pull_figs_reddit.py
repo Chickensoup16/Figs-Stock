@@ -366,6 +366,7 @@ def main():
     ap.add_argument("--no-comments", action="store_true", help="skip comment search (faster)")
     ap.add_argument("--competitors", action="store_true", help="also pull competitor terms (share of voice)")
     ap.add_argument("--competitor-top-subs", type=int, default=8, help="competitor posts only in the N subs with most FIGS posts")
+    ap.add_argument("--stop-after-stage1", action="store_true", help="stop after FIGS posts + volume (skip comment and competitor stages)")
     ap.add_argument("--skip-post-only", action="store_true", help="skip 'wearfigs' (rarely adds anything)")
     ap.add_argument("--competitor-posts-only", action="store_true", help="competitor terms: posts only (much faster)")
     ap.add_argument("--volume", action="store_true", help="pull each subreddit's monthly total volume")
@@ -466,6 +467,9 @@ def main():
             w.writerows(vol)
         print(f"wrote {len(vol)} subreddit-month volume rows", flush=True)
     write_outputs("stage 1 done: FIGS posts, all subs")
+    if a.stop_after_stage1:
+        print("stopping after stage 1 (--stop-after-stage1)", flush=True)
+        return
 
     heavy = [x for x in HEAVY_COMMENT_SUBS if x in subs]
 

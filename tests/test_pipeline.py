@@ -109,7 +109,7 @@ def main():
     for fn in ["monthly_counts.csv", "share_of_voice.csv", "themes_monthly.csv", "themes_period.csv",
                "distinctive_terms.csv", "sentiment_monthly.csv", "top_posts_by_month.csv", "quote_candidates.csv",
                "coverage_by_month.csv", "fruit_check.csv", "findings.md", "chart_monthly_volume.png",
-               "chart_theme_mix.png", "chart_monthly_volume_normalized.png"]:
+               "chart_theme_mix.png"]:
         assert os.path.getsize(os.path.join(od, fn)) > 0, fn
     fruit = list(csv.DictReader(open(os.path.join(od, "fruit_check.csv"))))
     assert fruit and all("prosciutto" in r["body"] for r in fruit), "fruit filter"

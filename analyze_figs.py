@@ -382,8 +382,9 @@ def main():
                                                                         values="count", aggfunc="sum").reindex(months)
         t["brand_sub_total_posts_archive"] = vb.get("posts")
         t["brand_sub_total_comments_archive"] = vb.get("comments")
-        t["brand_coverage_pct"] = (100 * (brand["posts"] + brand["comments"]) /
-                                   (vb.get("posts") + vb.get("comments"))).round(1)
+        if "posts" in vb and "comments" in vb:
+            t["brand_coverage_pct"] = (100 * (brand["posts"] + brand["comments"]) /
+                                       (vb["posts"] + vb["comments"])).round(1)
         t["clinician_total_posts"] = vc.get("posts")
         t["clinician_total_comments"] = vc.get("comments")
         clin["figs_posts_per_10k_posts"] = 10000 * clin["posts"] / vc.get("posts")
